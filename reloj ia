@@ -1,0 +1,116 @@
+package com.wearos.smartwatch;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.widget.TextView;
+import android.widget.Toast;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import androidx.wear.ambient.AmbientModeSupport;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * Actividad principal optimizada para Wear OS.
+ * Implementa el modo ambiente de Android Wear para evitar quemaduras de pantalla OLED.
+ */
+public class MainActivity extends FragmentActivity implements AmbientModeSupport.AmbientCallbackProvider {
+
+    private static final int PERMISSION_REQUEST_CODE = 1001;
+    private TextView txtTime, txtBattery, txtHeartRate, txtSteps;
+    private AmbientModeSupport.AmbientController ambientController;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        // Soporte para pantallas siempre encendidas (Always-On/Ambient Mode)
+        ambientController = AmbientModeSupport.attach(this);
+
+        // Inicializar componentes visuales
+        txtTime = findViewById(R.id.txt_time);
+        txtBattery = findViewById(R.id.txt_battery);
+        txtHeartRate = findViewById(R.id.txt_heart_rate);
+        txtSteps = findViewById(R.id.txt_steps);
+
+        // Solicitar permisos de Sensores Biométricos y Puntero de Actividad
+        checkAndRequestPermissions();
+    }
+
+    private void checkAndRequestPermissions() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.BODY_SENSORS, Manifest.permission.ACTIVITY_RECOGNITION},
+                    PERMISSION_REQUEST_CODE);
+        } else {
+            startSmartwatchServices();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CODE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, "Permisos concedidos", Toast.LENGTH_SHORT).show();
+                startSmartwatchServices();
+            } else {
+                Toast.makeText(this, "Permisos requeridos para métricas biométricas", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void startSmartwatchServices() {
+        // En un dispositivo real, aquí iniciamos los servicios de fondo:
+        // startService(new Intent(this, HeartRateService.class));
+        // startService(new Intent(this, PedometerManager.class));
+        updateUI();
+    }
+
+    private void updateUI() {
+        SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.getDefault());
+        txtTime.setText(sdf.format(new Date()));
+        txtBattery.setText("Batería: 85%");
+    }
+
+    @Override
+    public AmbientModeSupport.AmbientCallback getAmbientCallback() {
+        return new MyAmbientCallback();
+    }
+
+    /**
+     * Controlador para el modo ambiente (Always-On Display).
+     * Reduce la frecuencia de refresco a 1 vez por minuto y desactiva colores vivos.
+     */
+    private class MyAmbientCallback extends AmbientModeSupport.AmbientCallback {
+        @Override
+        public void onEnterAmbient(Bundle ambientDetails) {
+            super.onEnterAmbient(ambientDetails);
+            // Pasar a tema Blanco y Negro puro para ahorrar energía (OLED)
+            txtTime.setTextColor(ContextCompat.getColor(MainActivity.this, android.R.color.white));
+            txtHeartRate.setText("HR: -- (Modo Ahorro)");
+        }
+
+        @Override
+        public void onExitAmbient() {
+            super.onExitAmbient();
+            // Restaurar la interfaz interactiva a todo color
+            txtTime.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.interactive_accent));
+            updateUI();
+        }
+
+        @Override
+        public void onUpdateAmbient() {
+            super.onUpdateAmbient();
+            // Se ejecuta una vez por minuto en modo Always-On
+            updateUI();
+        }
+    }
+}
